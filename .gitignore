@@ -1,0 +1,10 @@
+
+cmake-build-*/
+out
+out.o
+out.asm
+*.o
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/shelf/
