@@ -33,17 +33,17 @@ int main(int argc, char* argv[])
     Tokenizer tokenizer(std::move(contents));
     std::vector<Token> tokens = tokenizer.tokenize();
     Parser parser(std::move(tokens));
-    std::optional<node::NodeExit> tree = parser.parse();
+    std::optional<NodeProg> prog = parser.parse_prog();
 
-    if (!tree.has_value()) {
-        std::cerr << "no exit statement found" << std::endl;
+    if (!prog.has_value()) {
+        std::cerr << "Invalid program nyah" << std::endl;
         exit(1);
     }
 
-    Generator generator(tree.value());
+    Generator generator(prog.value());
      {
         std::fstream file("out.asm", std::ios::out);
-        file << generator.generate();
+        file << generator.gen_prog();
     }
 
     system("nasm -felf64 out.asm");

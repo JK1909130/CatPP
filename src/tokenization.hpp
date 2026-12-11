@@ -6,7 +6,11 @@
 enum class TokenType {
     exit,
     int_lit,
-    semi
+    semi,
+    open_paren, close_paren,
+    ident,
+    meow,
+    eq
 };
 struct Token {
     TokenType type;
@@ -33,9 +37,16 @@ class Tokenizer {
                     tokens.push_back({.type = TokenType::exit});
                     buf.clear();
                     continue;
-                }else {
-                    std::cerr<<"nothing else but exit wn"<<std::endl;
-                    exit(1);
+                }
+                else if (buf == "meow") {
+                    tokens.push_back({.type = TokenType::meow});
+                    buf.clear();
+                    continue;
+                }
+                else {
+                    tokens.push_back({.type = TokenType::ident, .value = buf});
+                    buf.clear();
+                    continue;
                 }
             }
             else if (std::isdigit(peek().value())) {
@@ -47,9 +58,24 @@ class Tokenizer {
                 buf.clear();
                 continue;
             }
+            else if (peek().value()=='(') {
+                consume();
+                tokens.push_back({.type = TokenType::open_paren});
+                continue;
+            }
+            else if (peek().value()==')') {
+                consume();
+                tokens.push_back({.type = TokenType::close_paren});
+                continue;
+            }
             else if (peek().value()==';') {
                 consume();
                 tokens.push_back({.type = TokenType::semi});
+                continue;
+            }
+            else if (peek().value() == '=') {
+                consume();
+                tokens.push_back({.type = TokenType::eq});
                 continue;
             }
             else if (std::isspace(peek().value())) { // if semicolon found
@@ -65,11 +91,12 @@ class Tokenizer {
     }
 
     private:
-        [[nodiscard]]std::optional<char> peek(int ahead = 1) const {
-            if (m_index + ahead > m_src.length())
+        [[nodiscard]]std::optional<char> peek(int offset = 0) const {
+            if (m_index + offset >= +
+                m_src.length())
                 return {};
             else {
-                return m_src[m_index];
+                return m_src[m_index] + offset;
             }
         }
 

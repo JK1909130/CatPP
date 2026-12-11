@@ -1,14 +1,36 @@
 #pragma once
 #include "tokenization.hpp"
+#include <variant>
 
-namespace node {
-    struct NodeExpr {
+    struct NodeExprIntLit {
         Token int_lit;
     };
-    struct NodeExit {
+
+    struct NodeExprIdent {
+        Token ident;
+    };
+
+    struct NodeExpr {
+        std::variant<NodeExprIntLit, NodeExprIdent> meow;
+    };
+
+    struct NodeStmtExit {
         NodeExpr expr;
     };
-}
+
+    struct NodeStmtLet {
+        Token ident;
+        NodeExpr expr;
+    };
+
+    struct NodeStmt {
+        std::variant<NodeStmtExit, NodeStmtLet> meow;
+    };
+
+    struct NodeProg {
+        std::vector<NodeStmt> stmts;
+    };
+
 
 class Parser {
     public:
@@ -16,44 +38,90 @@ class Parser {
             : m_tokens(std::move(tokens)) {
         }
 
-        std::optional<node::NodeExpr> parse_expr() {
+        std::optional<NodeExpr> parse_expr() {
             if (peek().has_value() &&
                 peek().value().type == TokenType::int_lit) {
-                return node::NodeExpr{ .int_lit = consume() };
-            }else {
+                return NodeExpr{ .meow = NodeExprIntLit { .int_lit = consume()} };
+            }else if (peek().has_value() && peek().value().type == TokenType::ident) {
+                return NodeExpr {.meow = NodeExprIdent{
+                    .ident = consume()
+                }};
+            }
+            else {
                 return {};
             }
         }
 
-        std::optional<node::NodeExit> parse() {
-            std::optional<node::NodeExit> exit_node;
-            while (peek().has_value()) {
-                if (peek().value().type == TokenType::exit) {
+        std::optional<NodeStmt> parse_stmt() {
+            if (peek().value().type == TokenType::exit
+                    && peek(1).has_value()
+                    && peek(1).value().type == TokenType::open_paren) {
+                consume(); // consumes open paren
+                consume(); // consumes expr
+                NodeStmtExit stmt_exit;
+                if (auto node_expr = parse_expr()) {
+                    stmt_exit = {.expr = node_expr.value()};
+                }else {
+                    std::cerr << "invalid expweshun nya" <<std::endl;
+                    exit(1);
+                }
+                if (peek().has_value() && peek().value().type == TokenType::close_paren) {
                     consume();
-                    if (auto node_expr = parse_expr()) {
-                        exit_node = node::NodeExit{ .expr = node_expr.value()};
-                    }else {
-                        std::cerr << "invalid expression" <<std::endl;
-                        exit(1);
-                    }
-                    if (peek().has_value() && peek().value().type == TokenType::semi) {
+                }else {
+                    std::cerr << "Expected ')' nya" <<std::endl;
+                    exit(1);
+                }
+                if (peek().has_value() && peek().value().type == TokenType::semi) {
+                    consume();
+                }else {
+                    std::cerr << "Expected ';' nya" <<std::endl;
+                    exit(1);
+                }
+                return NodeStmt {.meow = stmt_exit };
+                    } else if (peek().has_value() && peek().value().type == TokenType::meow
+                       && peek(1).has_value() && peek(1).value().type == TokenType::ident
+                       && peek(2).has_value() && peek(2).value().type == TokenType::eq) {
                         consume();
-                    }else {
-                        std::cerr << "invalid expression" <<std::endl;
-                        exit(1);
+                        auto stmt_meow =NodeStmtLet{ .ident = consume() };
+                        consume();
+                        if (auto expr = parse_expr()) {
+                            stmt_meow.expr = expr.value();
+                        } else {
+                            std::cerr << "invalid expweshun nya" <<std::endl;
+                            exit(1);
+                        }
+                        if (peek().has_value() && peek().value().type == TokenType::semi) {
+                            consume();
+                        } else {
+                            std::cerr << "Expected ';' nya"<<std::endl;
+                            exit(1);
+                        }
+                        return NodeStmt { .meow = stmt_meow};
                     }
+                    else {
+                        return {};
+                    }
+        }
+
+        std::optional<NodeProg> parse_prog() {
+            NodeProg prog;
+            while (peek().has_value()) {
+                if (auto stmt = parse_stmt()) {
+                    prog.stmts.push_back(stmt.value());
+                } else {
+                    std::cerr << "invalid statement nya" <<std::endl;
+                    exit(1);
                 }
             }
-            m_index = 0;
-            return exit_node;
+            return prog;
         }
 
     private:
-    [[nodiscard]]std::optional<Token> peek(int ahead = 1) const {
-        if (m_index + ahead > m_tokens.size())
+    [[nodiscard]]std::optional<Token> peek(int offset = 0) const {
+        if (m_index + offset >= m_tokens.size())
             return {};
         else {
-            return m_tokens[m_index];
+            return m_tokens[m_index + offset];
         }
     }
 
