@@ -4,6 +4,8 @@ project(catPiler)
 
 set(CMAKE_CXX_STANDARD 20)
 
-add_executable(cat src/main.cpp
+add_executable(catpp
+        src/main.cpp
         src/parser.hpp
-        src/generation.hpp)
+        src/generation.hpp
+        src/tokenization.hpp)
