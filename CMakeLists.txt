@@ -8,4 +8,5 @@ add_executable(catpp
         src/main.cpp
         src/parser.hpp
         src/generation.hpp
-        src/tokenization.hpp)
+        src/tokenization.hpp
+        src/arena.hpp)

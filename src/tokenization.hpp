@@ -10,7 +10,8 @@ enum class TokenType {
     open_paren, close_paren,
     ident,
     meow,
-    eq
+    eq,
+    plus
 };
 struct Token {
     TokenType type;
@@ -76,6 +77,11 @@ class Tokenizer {
             else if (peek().value() == '=') {
                 consume();
                 tokens.push_back({.type = TokenType::eq});
+                continue;
+            }
+            else if (peek().value() == '+') {
+                consume();
+                tokens.push_back({.type = TokenType::plus});
                 continue;
             }
             else if (std::isspace(peek().value())) { // if semicolon found
