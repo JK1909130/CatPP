@@ -1,30 +1,62 @@
 #pragma once
 
+#include <cctype>
+#include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
 enum class TokenType {
     exit,
     int_lit,
+    string_lit,
     semi,
     open_paren, close_paren,
+    open_curly, close_curly,
     ident,
-    meow,
+    meow,       // variable declaration
+    meoif,      // if
+    meolse,     // else
+    miaw,       // while
+    fur,        // for
+    pwint,      // print
     eq,
     plus,
     sub,
     mult,
-    div
+    div,
+    eq_eq,      // ==
+    bang_eq,    // !=
+    lt,         // <
+    gt,         // >
+    lt_eq,      // <=
+    gt_eq,      // >=
+    and_and,    // &&
+    or_or,      // ||
+    bang        // !
 };
 
-std::optional<int> bin_lvl(TokenType type) { //this also doubles as an "is_bin_op" check
+// precedence, low -> high (same order as C)
+inline std::optional<int> bin_lvl(TokenType type) { //this also doubles as an "is_bin_op" check
     switch (type) {
+        case TokenType::or_or:
+            return 0;
+        case TokenType::and_and:
+            return 1;
+        case TokenType::eq_eq:
+        case TokenType::bang_eq:
+            return 2;
+        case TokenType::lt:
+        case TokenType::gt:
+        case TokenType::lt_eq:
+        case TokenType::gt_eq:
+            return 3;
         case TokenType::plus:
         case TokenType::sub:
-            return 0;
+            return 4;
         case TokenType::mult:
         case TokenType::div:
-            return 1;
+            return 5;
         default:
             return {};
     }
@@ -38,7 +70,7 @@ struct Token {
 
 class Tokenizer {
     public:
-    inline explicit Tokenizer(const std::string& src)
+    inline explicit Tokenizer(std::string src)
         : m_src(std::move(src))
         {
         }
@@ -47,26 +79,36 @@ class Tokenizer {
         std::vector<Token> tokens;
         std::string buf;
         while (peek().has_value()) {
-            if (std::isalpha(peek().value())) {
+            if (std::isalpha(peek().value()) || peek().value() == '_') {
                 buf.push_back(consume());
-                while (peek().has_value() && std::isalnum(peek().value())) {
+                while (peek().has_value() && (std::isalnum(peek().value()) || peek().value() == '_')) {
                     buf.push_back(consume());
                 }
                 if (buf == "exit") { //exit keywork detected
                     tokens.push_back({.type = TokenType::exit});
-                    buf.clear();
-                    continue;
                 }
                 else if (buf == "meow") {
                     tokens.push_back({.type = TokenType::meow});
-                    buf.clear();
-                    continue;
+                }
+                else if (buf == "meoif") {
+                    tokens.push_back({.type = TokenType::meoif});
+                }
+                else if (buf == "meolse") {
+                    tokens.push_back({.type = TokenType::meolse});
+                }
+                else if (buf == "miaw") {
+                    tokens.push_back({.type = TokenType::miaw});
+                }
+                else if (buf == "fur") {
+                    tokens.push_back({.type = TokenType::fur});
+                }
+                else if (buf == "pwint") {
+                    tokens.push_back({.type = TokenType::pwint});
                 }
                 else {
                     tokens.push_back({.type = TokenType::ident, .value = buf});
-                    buf.clear();
-                    continue;
                 }
+                buf.clear();
             }
             else if (std::isdigit(peek().value())) {
                 buf.push_back(consume());
@@ -74,6 +116,36 @@ class Tokenizer {
                     buf.push_back(consume());
                 }
                 tokens.push_back({.type = TokenType::int_lit, .value = buf});
+                buf.clear();
+            }
+            else if (starts_with("(=^.^=)")) { // comment, runs to the end of the line
+                while (peek().has_value() && peek().value() != '\n') {
+                    consume();
+                }
+            }
+            else if (peek().value() == '"') {
+                consume(); // opening "
+                while (true) {
+                    if (!peek().has_value() || peek().value() == '\n') {
+                        std::cerr << "Unclosed stwing, expected '\"' nya" << std::endl;
+                        exit(1);
+                    }
+                    char c = consume();
+                    if (c == '"') {
+                        break;
+                    }
+                    if (c == '\\') { // only \" and \\ (the cat bubble is one line)
+                        if (peek().has_value() && (peek().value() == '"' || peek().value() == '\\')) {
+                            buf.push_back(consume());
+                        } else {
+                            std::cerr << "Unknown escape in stwing (only \\\" and \\\\ work) nya" << std::endl;
+                            exit(1);
+                        }
+                    } else {
+                        buf.push_back(c);
+                    }
+                }
+                tokens.push_back({.type = TokenType::string_lit, .value = buf});
                 buf.clear();
             }
             else if (peek().value()=='(') {
@@ -84,9 +156,53 @@ class Tokenizer {
                 consume();
                 tokens.push_back({.type = TokenType::close_paren});
             }
+            else if (peek().value()=='{') {
+                consume();
+                tokens.push_back({.type = TokenType::open_curly});
+            }
+            else if (peek().value()=='}') {
+                consume();
+                tokens.push_back({.type = TokenType::close_curly});
+            }
             else if (peek().value()==';') {
                 consume();
                 tokens.push_back({.type = TokenType::semi});
+            }
+            else if (starts_with("==")) {
+                consume(); consume();
+                tokens.push_back({.type = TokenType::eq_eq});
+            }
+            else if (starts_with("!=")) {
+                consume(); consume();
+                tokens.push_back({.type = TokenType::bang_eq});
+            }
+            else if (starts_with("<=")) {
+                consume(); consume();
+                tokens.push_back({.type = TokenType::lt_eq});
+            }
+            else if (starts_with(">=")) {
+                consume(); consume();
+                tokens.push_back({.type = TokenType::gt_eq});
+            }
+            else if (starts_with("&&")) {
+                consume(); consume();
+                tokens.push_back({.type = TokenType::and_and});
+            }
+            else if (starts_with("||")) {
+                consume(); consume();
+                tokens.push_back({.type = TokenType::or_or});
+            }
+            else if (peek().value() == '<') {
+                consume();
+                tokens.push_back({.type = TokenType::lt});
+            }
+            else if (peek().value() == '>') {
+                consume();
+                tokens.push_back({.type = TokenType::gt});
+            }
+            else if (peek().value() == '!') {
+                consume();
+                tokens.push_back({.type = TokenType::bang});
             }
             else if (peek().value() == '=') {
                 consume();
@@ -107,10 +223,10 @@ class Tokenizer {
                 consume();
                 tokens.push_back({.type = TokenType::div});
             }
-            else if (std::isspace(peek().value())) { // if semicolon found
+            else if (std::isspace(peek().value())) {
                 consume();
             }else {
-                    std::cerr<<"Unknown identifiew"<<std::endl;
+                    std::cerr<<"Unknown chawactew: '" << peek().value() << "'" <<std::endl;
                     exit(1);
                 }
         }
@@ -119,13 +235,16 @@ class Tokenizer {
     }
 
     private:
-        [[nodiscard]]std::optional<char> peek(int offset = 0) const {
-            if (m_index + offset >= +
-                m_src.length())
+        [[nodiscard]]std::optional<char> peek(size_t offset = 0) const {
+            if (m_index + offset >= m_src.length())
                 return {};
             else {
-                return m_src[m_index] + offset;
+                return m_src[m_index + offset];
             }
+        }
+
+        [[nodiscard]]bool starts_with(const std::string& s) const {
+            return m_src.compare(m_index, s.length(), s) == 0;
         }
 
         inline char consume() {

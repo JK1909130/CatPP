@@ -1,6 +1,8 @@
 #pragma once
 #include <cassert>
-#include<unordered_map>
+#include <sstream>
+#include <string>
+#include <vector>
 
 #include "parser.hpp"
 
@@ -18,17 +20,27 @@ public:
                 gen->push("rax");
             }
             void operator()(const NodeTermIdent* term_ident) const {
-                if (!gen->m_vars.contains(term_ident->ident.value.value())) {
-                    std::cerr << "Unmeowed identifier: " << term_ident->ident.value.value() << std::endl;
-                    exit(1);
-                }
-                const auto& var = gen->m_vars.at(term_ident->ident.value.value());
+                const Var& var = gen->lookup_var(term_ident->ident.value.value());
                 std::stringstream offset;
-                offset << "QWORD [rsp + " << (gen->m_stack_size - var.stack_loc - 1) *8 << "]\n"; // YOU WOULDNT HAVE GEUSSED TS
+                offset << "QWORD [rsp + " << gen->var_offset(var) << "]"; // YOU WOULDNT HAVE GEUSSED TS
                 gen->push(offset.str());
             }
             void operator()(const NodeTermParen* term_paren) const {
                 gen->gen_expr(term_paren->expr);
+            }
+            void operator()(const NodeTermNot* term_not) const { // 0 -> 1, anything else -> 0
+                gen->gen_term(term_not->term);
+                gen->pop("rax");
+                gen->m_output << "    test rax, rax\n";
+                gen->m_output << "    sete al\n";
+                gen->m_output << "    movzx rax, al\n";
+                gen->push("rax");
+            }
+            void operator()(const NodeTermNeg* term_neg) const {
+                gen->gen_term(term_neg->term);
+                gen->pop("rax");
+                gen->m_output << "    neg rax\n";
+                gen->push("rax");
             }
         };
         TermVisitor visitor{.gen = this};
@@ -59,7 +71,7 @@ public:
                 gen->gen_expr(mult->lhs);
                 gen->pop("rax");
                 gen->pop("rbx");
-                gen->m_output << "    mul rbx\n";
+                gen->m_output << "    imul rax, rbx\n"; // signed, and leaves rdx alone
                 gen->push("rax");
             }
             void operator()(const NodeBinExprDiv* div) const {
@@ -67,8 +79,67 @@ public:
                 gen->gen_expr(div->lhs);
                 gen->pop("rax");
                 gen->pop("rbx");
-                gen->m_output << "    div rbx\n";
+                gen->m_output << "    cqo\n";       // sign-extend rax into rdx:rax, div uses both
+                gen->m_output << "    idiv rbx\n";
                 gen->push("rax");
+            }
+            void operator()(const NodeBinExprCmp* cmp) const { // result is 1 or 0
+                gen->gen_expr(cmp->rhs);
+                gen->gen_expr(cmp->lhs);
+                gen->pop("rax");
+                gen->pop("rbx");
+                gen->m_output << "    cmp rax, rbx\n";
+                gen->m_output << "    " << set_instr(cmp->op) << " al\n";
+                gen->m_output << "    movzx rax, al\n";
+                gen->push("rax");
+            }
+            void operator()(const NodeBinExprAnd* and_) const { // short-circuits like C
+                std::string false_lbl = gen->create_label();
+                std::string end_lbl = gen->create_label();
+                gen->gen_expr(and_->lhs);
+                gen->pop("rax");
+                gen->m_output << "    test rax, rax\n";
+                gen->m_output << "    jz " << false_lbl << "\n";
+                gen->gen_expr(and_->rhs);
+                gen->pop("rax");
+                gen->m_output << "    test rax, rax\n";
+                gen->m_output << "    jz " << false_lbl << "\n";
+                gen->m_output << "    mov rax, 1\n";
+                gen->m_output << "    jmp " << end_lbl << "\n";
+                gen->m_output << false_lbl << ":\n";
+                gen->m_output << "    mov rax, 0\n";
+                gen->m_output << end_lbl << ":\n";
+                gen->push("rax");
+            }
+            void operator()(const NodeBinExprOr* or_) const {
+                std::string true_lbl = gen->create_label();
+                std::string end_lbl = gen->create_label();
+                gen->gen_expr(or_->lhs);
+                gen->pop("rax");
+                gen->m_output << "    test rax, rax\n";
+                gen->m_output << "    jnz " << true_lbl << "\n";
+                gen->gen_expr(or_->rhs);
+                gen->pop("rax");
+                gen->m_output << "    test rax, rax\n";
+                gen->m_output << "    jnz " << true_lbl << "\n";
+                gen->m_output << "    mov rax, 0\n";
+                gen->m_output << "    jmp " << end_lbl << "\n";
+                gen->m_output << true_lbl << ":\n";
+                gen->m_output << "    mov rax, 1\n";
+                gen->m_output << end_lbl << ":\n";
+                gen->push("rax");
+            }
+
+            static std::string set_instr(TokenType op) {
+                switch (op) {
+                    case TokenType::eq_eq:   return "sete";
+                    case TokenType::bang_eq: return "setne";
+                    case TokenType::lt:      return "setl";
+                    case TokenType::gt:      return "setg";
+                    case TokenType::lt_eq:   return "setle";
+                    case TokenType::gt_eq:   return "setge";
+                    default: assert(false); return "";
+                }
             }
         };
         BinExprVisitor visitor{.gen = this};
@@ -92,6 +163,29 @@ public:
         std::visit(visitor, expr->meow);
     }
 
+    // evaluates cond, jumps to false_lbl if it's 0
+    void gen_cond_jump(const NodeExpr* cond, const std::string& false_lbl) {
+        gen_expr(cond);
+        pop("rax");
+        m_output << "    test rax, rax\n";
+        m_output << "    jz " << false_lbl << "\n";
+    }
+
+    void gen_scope(const NodeScope* scope) {
+        begin_scope();
+        for (const NodeStmt& stmt : scope->stmts) {
+            gen_stmt(stmt);
+        }
+        end_scope();
+    }
+
+    void gen_assign(const NodeStmtAssign* stmt_assign) {
+        const Var& var = lookup_var(stmt_assign->ident.value.value());
+        gen_expr(stmt_assign->expr);
+        pop("rax");
+        m_output << "    mov QWORD [rsp + " << var_offset(var) << "], rax\n";
+    }
+
     void gen_stmt(const NodeStmt& stmt) {
         struct StmtVisitor { // cant believe im doing ts
             Generator* gen;
@@ -102,15 +196,85 @@ public:
                 gen->pop("rdi");
                 gen->m_output << "    syscall\n";
             }
-            void operator()(const NodeStmtLet* stmt_meow)
+            void operator()(const NodeStmtLet* stmt_meow) const
             {
-                if (gen->m_vars.contains(stmt_meow->ident.value.value())) {
-                    std::cerr << "Wedeclawation of vawiable: " << stmt_meow->ident.value.value() << std::endl;
-                    exit(1);
+                const std::string& name = stmt_meow->ident.value.value();
+                // only the current scope counts, inner scopes may shadow outer vars
+                for (size_t i = gen->current_scope_start(); i < gen->m_vars.size(); i++) {
+                    if (gen->m_vars[i].name == name) {
+                        std::cerr << "Wedeclawation of vawiable: " << name << std::endl;
+                        exit(1);
+                    }
                 }
-                gen->m_vars.insert({stmt_meow->ident.value.value(), Var {.stack_loc = gen->m_stack_size}}); // either this be first or we off by 1 teehee
-                gen->gen_expr(stmt_meow->expr);
-
+                gen->gen_expr(stmt_meow->expr); // value is pushed, that slot becomes the var
+                gen->m_vars.push_back(Var {.name = name, .stack_loc = gen->m_stack_size - 1});
+            }
+            void operator()(const NodeStmtAssign* stmt_assign) const
+            {
+                gen->gen_assign(stmt_assign);
+            }
+            void operator()(const NodeScope* scope) const
+            {
+                gen->gen_scope(scope);
+            }
+            void operator()(const NodeStmtIf* stmt_if) const
+            {
+                std::string else_lbl = gen->create_label();
+                std::string end_lbl = gen->create_label();
+                gen->gen_cond_jump(stmt_if->cond, else_lbl);
+                gen->gen_scope(stmt_if->then);
+                gen->m_output << "    jmp " << end_lbl << "\n";
+                gen->m_output << else_lbl << ":\n";
+                if (stmt_if->els != nullptr) {
+                    gen->gen_stmt(*stmt_if->els);
+                }
+                gen->m_output << end_lbl << ":\n";
+            }
+            void operator()(const NodeStmtWhile* stmt_while) const
+            {
+                std::string start_lbl = gen->create_label();
+                std::string end_lbl = gen->create_label();
+                gen->m_output << start_lbl << ":\n";
+                gen->gen_cond_jump(stmt_while->cond, end_lbl);
+                gen->gen_scope(stmt_while->body);
+                gen->m_output << "    jmp " << start_lbl << "\n";
+                gen->m_output << end_lbl << ":\n";
+            }
+            void operator()(const NodeStmtFor* stmt_for) const
+            {
+                // the init var (meow i = 0) lives in its own scope around the loop
+                gen->begin_scope();
+                if (stmt_for->init != nullptr) {
+                    gen->gen_stmt(*stmt_for->init);
+                }
+                std::string start_lbl = gen->create_label();
+                std::string end_lbl = gen->create_label();
+                gen->m_output << start_lbl << ":\n";
+                if (stmt_for->cond != nullptr) {
+                    gen->gen_cond_jump(stmt_for->cond, end_lbl);
+                }
+                gen->gen_scope(stmt_for->body);
+                if (stmt_for->step != nullptr) {
+                    gen->gen_assign(stmt_for->step);
+                }
+                gen->m_output << "    jmp " << start_lbl << "\n";
+                gen->m_output << end_lbl << ":\n";
+                gen->end_scope();
+            }
+            void operator()(const NodeStmtPwint* stmt_pwint) const
+            {
+                gen->m_uses_pwint = true;
+                if (std::holds_alternative<NodeExpr*>(stmt_pwint->meow)) {
+                    gen->gen_expr(std::get<NodeExpr*>(stmt_pwint->meow));
+                    gen->pop("rax");
+                    gen->m_output << "    call catpp_pwint_int\n";
+                } else {
+                    const std::string& str = std::get<Token>(stmt_pwint->meow).value.value();
+                    std::string lbl = gen->add_string(str);
+                    gen->m_output << "    mov rsi, " << lbl << "\n";
+                    gen->m_output << "    mov rdx, " << str.length() << "\n";
+                    gen->m_output << "    call catpp_cat_say\n";
+                }
             }
         };
 
@@ -119,7 +283,7 @@ public:
     }
 
     [[nodiscard]]std::string gen_prog() {
-        m_output << "global _start\n_start:\n"; //default fucking header
+        m_output << "section .text\nglobal _start\n_start:\n"; //default fucking header
 
         for (const NodeStmt& stmt : m_prog.stmts) {
            gen_stmt(stmt);
@@ -128,6 +292,13 @@ public:
         m_output << "    mov rax, 60\n"; //default exit(0)
         m_output << "    mov rdi, 0\n";
         m_output << "    syscall\n";
+
+        if (m_uses_pwint) {
+            m_output << pwint_runtime;
+        }
+        if (!m_data.str().empty()) {
+            m_output << "\nsection .data\n" << m_data.str();
+        }
         return m_output.str();
     }
 private:
@@ -143,11 +314,158 @@ private:
     }
 
     struct Var {
+        std::string name;
         size_t stack_loc;
     };
 
+    // newest first, so an inner scope's var wins over an outer one
+    const Var& lookup_var(const std::string& name) const {
+        for (auto it = m_vars.rbegin(); it != m_vars.rend(); ++it) {
+            if (it->name == name) {
+                return *it;
+            }
+        }
+        std::cerr << "Unmeowed identifier: " << name << std::endl;
+        exit(1);
+    }
+
+    [[nodiscard]] size_t var_offset(const Var& var) const {
+        return (m_stack_size - var.stack_loc - 1) * 8;
+    }
+
+    [[nodiscard]] size_t current_scope_start() const {
+        return m_scopes.empty() ? 0 : m_scopes.back();
+    }
+
+    void begin_scope() {
+        m_scopes.push_back(m_vars.size());
+    }
+
+    // drops every var declared in this scope off the stack
+    void end_scope() {
+        size_t pop_count = m_vars.size() - m_scopes.back();
+        if (pop_count > 0) {
+            m_output << "    add rsp, " << pop_count * 8 << "\n";
+            m_stack_size -= pop_count;
+        }
+        m_vars.erase(m_vars.begin() + static_cast<long>(m_scopes.back()), m_vars.end());
+        m_scopes.pop_back();
+    }
+
+    std::string create_label() {
+        return "label" + std::to_string(m_label_count++);
+    }
+
+    // puts a string literal in .data, returns its label
+    std::string add_string(const std::string& str) {
+        std::string lbl = "catpp_str" + std::to_string(m_string_count++);
+        m_data << lbl << ": db ";
+        if (str.empty()) {
+            m_data << "0"; // nasm wants at least one byte, length stays 0
+        }
+        for (size_t i = 0; i < str.length(); i++) {
+            if (i > 0) m_data << ",";
+            m_data << static_cast<int>(static_cast<unsigned char>(str[i]));
+        }
+        m_data << "\n";
+        return lbl;
+    }
+
+    // asm helpers, only emitted when the program uses pwint
+    //   catpp_pwint_int: rax = number  -> turns it into text, then cat_say
+    //   catpp_cat_say:   rsi = text, rdx = length -> draws the bubble + cat
+    static constexpr const char* pwint_runtime = R"ASM(
+catpp_pwint_int:
+    mov rdi, catpp_numbuf + 31   ; fill digits from the back
+    xor rcx, rcx                 ; length
+    xor r8, r8                   ; 1 if negative
+    test rax, rax
+    jns .digits
+    neg rax
+    mov r8, 1
+.digits:
+    mov rbx, 10
+.next_digit:
+    xor rdx, rdx
+    div rbx
+    add dl, '0'
+    mov [rdi], dl
+    dec rdi
+    inc rcx
+    test rax, rax
+    jnz .next_digit
+    test r8, r8
+    jz .done
+    mov byte [rdi], '-'
+    dec rdi
+    inc rcx
+.done:
+    lea rsi, [rdi + 1]
+    mov rdx, rcx
+    jmp catpp_cat_say
+
+catpp_cat_say:
+    cmp rdx, 2000                ; keep it inside the buffer
+    jbe .fits
+    mov rdx, 2000
+.fits:
+    mov rdi, catpp_outbuf
+    mov byte [rdi], ' '          ;  ______
+    inc rdi
+    mov rcx, rdx
+    add rcx, 2
+    mov al, '_'
+    rep stosb
+    mov byte [rdi], 10
+    inc rdi
+    mov byte [rdi], '<'          ; < text >
+    mov byte [rdi + 1], ' '
+    add rdi, 2
+    mov rcx, rdx
+    rep movsb
+    mov byte [rdi], ' '
+    mov byte [rdi + 1], '>'
+    mov byte [rdi + 2], 10
+    add rdi, 3
+    mov byte [rdi], ' '          ;  ------
+    inc rdi
+    mov rcx, rdx
+    add rcx, 2
+    mov al, '-'
+    rep stosb
+    mov byte [rdi], 10
+    inc rdi
+    mov rsi, catpp_cat_art       ; the cat
+    mov rcx, catpp_cat_art_len
+    rep movsb
+    mov rdx, rdi                 ; write(1, outbuf, len)
+    sub rdx, catpp_outbuf
+    mov rax, 1
+    mov rdi, 1
+    mov rsi, catpp_outbuf
+    syscall
+    ret
+
+section .rodata
+catpp_cat_art:
+    db "   \", 10
+    db "    \   /\_/\", 10
+    db "       ( o.o )", 10
+    db "        > ^ <", 10
+catpp_cat_art_len equ $ - catpp_cat_art
+
+section .bss
+catpp_numbuf: resb 32
+catpp_outbuf: resb 8192
+)ASM";
+
     const NodeProg m_prog;
     std::stringstream m_output;
+    std::stringstream m_data;
     size_t m_stack_size = 0;
-    std::unordered_map<std::string, Var> m_vars{};
+    std::vector<Var> m_vars{};
+    std::vector<size_t> m_scopes{};
+    size_t m_label_count = 0;
+    size_t m_string_count = 0;
+    bool m_uses_pwint = false;
 };
