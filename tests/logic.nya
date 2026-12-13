@@ -1,0 +1,11 @@
+(=^.^=) expect: 7
+(=^.^=) && || ! give 0/1, numbers are true when non-zero, and short-circuit
+meow r = 0;
+meoif (1 && 5)  { r = r + 1; }
+meoif (0 || -3) { r = r + 2; }
+meoif (!0)      { r = r + 4; }
+meoif (!7)      { r = r + 8; }
+meoif (0 && (1 / 0)) { r = r + 16; }   (=^.^=) rhs never runs, no crash
+meoif (1 || (1 / 0)) { r = r + 0; }
+meoif (1 < 2 && 2 < 3 || 0) { r = r + 0; }
+exit(r);

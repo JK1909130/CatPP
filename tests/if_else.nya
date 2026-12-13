@@ -1,0 +1,12 @@
+(=^.^=) expect: 42
+meow x = 15;
+meow r = 0;
+meoif (x < 10) {
+    r = 1;
+} meolse meoif (x < 20) {
+    r = 42;
+} meolse {
+    r = 3;
+}
+meoif (x == 0) { r = 0; }
+exit(r);

@@ -1,0 +1,15 @@
+(=^.^=) expect: 30
+(=^.^=) vars declared inside a block are popped at the end, even in a long loop
+meow outer = 10;
+meow k = 0;
+miaw (k < 1000) {
+    meow tmp = k * 2;
+    meow tmp2 = tmp + 1;
+    k = k + 1;
+}
+{
+    meow outer = 5;          (=^.^=) shadows, only inside this block
+    outer = outer + 1;
+}
+meow last = 20;
+exit(outer + last);

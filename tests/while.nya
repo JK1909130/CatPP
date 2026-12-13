@@ -1,0 +1,8 @@
+(=^.^=) expect: 55
+meow i = 1;
+meow sum = 0;
+miaw (i <= 10) {
+    sum = sum + i;
+    i = i + 1;
+}
+exit(sum);

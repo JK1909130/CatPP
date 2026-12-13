@@ -1,0 +1,9 @@
+(=^.^=) expect: 13
+(=^.^=) precedence, parens, left-to-right, signed division
+meow a = 2 + 3 * 4;          (=^.^=) 14
+meow b = (2 + 3) * 4;        (=^.^=) 20
+meow c = 20 - 5 - 5;         (=^.^=) 10
+meow d = 100 / 10 / 5;       (=^.^=) 2
+meow e = -7 / 2;             (=^.^=) -3, rounds toward zero like C
+meow f = -e * -2 + 1;        (=^.^=) 3 * -2 + 1 = -5
+exit(a + b - c - d + e + f + 0 - 1);  (=^.^=) 14+20-10-2-3-5-1 = 13

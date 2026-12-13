@@ -1,0 +1,3 @@
+(=^.^=) expect-error: Unmeowed
+fur (meow i = 0; i < 3; i = i + 1) { }
+exit(i);

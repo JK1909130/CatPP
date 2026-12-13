@@ -1,0 +1,7 @@
+(=^.^=) expect: 0
+pwint("Hello from catPiler!");
+pwint(42);
+pwint(0);
+pwint(-17 * 3);
+pwint("");
+pwint("say \"nya\" \\o/");

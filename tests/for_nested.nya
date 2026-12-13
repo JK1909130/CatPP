@@ -1,0 +1,10 @@
+(=^.^=) expect: 45
+(=^.^=) nested fur loops, both counters named i (inner shadows outer)
+meow count = 0;
+fur (meow i = 0; i < 10; i = i + 1) {
+    fur (meow j = 0; j < i; j = j + 1) {
+        count = count + 1;
+    }
+}
+fur (meow i = 0; i < 3; i = i + 1) { }   (=^.^=) i is free again after the loop
+exit(count);

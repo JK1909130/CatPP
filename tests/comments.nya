@@ -1,0 +1,6 @@
+(=^.^=) expect: 3
+(=^.^=) whole-line comment with "quotes" and ( ) { } ; stuff
+meow x = 1; (=^.^=) after code
+(=^.^=)meow x = 100;   no space needed
+x = x + 2;
+exit(x); (=^.^=) comment at end of file with no newline

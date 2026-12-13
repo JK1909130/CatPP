@@ -1,0 +1,7 @@
+(=^.^=) expect: 7
+meow n = 0;
+fur (;;) {
+    n = n + 1;
+    meoif (n == 7) { exit(n); }
+}
+exit(99);
