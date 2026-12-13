@@ -160,6 +160,8 @@ class Parser {
                     div->lhs = expr_lhs2;
                     div->rhs = expr_rhs.value();
                     expr->meow = div;
+                }else{
+                    assert(false);
                 }
                 expr_lhs->meow = expr;
             }
