@@ -11,8 +11,26 @@ enum class TokenType {
     ident,
     meow,
     eq,
-    plus
+    plus,
+    sub,
+    mult,
+    div
 };
+
+std::optional<int> bin_lvl(TokenType type) { //this also doubles as an "is_bin_op" check
+    switch (type) {
+        case TokenType::plus:
+        case TokenType::sub:
+            return 0;
+        case TokenType::mult:
+        case TokenType::div:
+            return 1;
+        default:
+            return {};
+    }
+}
+
+
 struct Token {
     TokenType type;
     std::optional<std::string> value;
@@ -57,38 +75,42 @@ class Tokenizer {
                 }
                 tokens.push_back({.type = TokenType::int_lit, .value = buf});
                 buf.clear();
-                continue;
             }
             else if (peek().value()=='(') {
                 consume();
                 tokens.push_back({.type = TokenType::open_paren});
-                continue;
             }
             else if (peek().value()==')') {
                 consume();
                 tokens.push_back({.type = TokenType::close_paren});
-                continue;
             }
             else if (peek().value()==';') {
                 consume();
                 tokens.push_back({.type = TokenType::semi});
-                continue;
             }
             else if (peek().value() == '=') {
                 consume();
                 tokens.push_back({.type = TokenType::eq});
-                continue;
             }
             else if (peek().value() == '+') {
                 consume();
                 tokens.push_back({.type = TokenType::plus});
-                continue;
+            }else if (peek().value() == '-') {
+                consume();
+                tokens.push_back({.type = TokenType::sub});
+            }
+            else if (peek().value() == '*') {
+                consume();
+                tokens.push_back({.type = TokenType::mult});
+            }
+            else if (peek().value() == '/') {
+                consume();
+                tokens.push_back({.type = TokenType::div});
             }
             else if (std::isspace(peek().value())) { // if semicolon found
                 consume();
-                continue;
             }else {
-                    std::cerr<<"nothing else but exit wn"<<std::endl;
+                    std::cerr<<"Unknown identifiew"<<std::endl;
                     exit(1);
                 }
         }

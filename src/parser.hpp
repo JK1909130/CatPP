@@ -1,4 +1,6 @@
 #pragma once
+#include <cassert>
+
 #include "tokenization.hpp"
 #include <variant>
 
@@ -7,32 +9,46 @@
 struct NodeTermIntLit {
         Token int_lit;
     };
-    struct NodeExpr;
-    // struct NodeBinExprMulti {
-    //     NodeExpr* lhs;  // left side expr
-    //     NodeExpr* rhs;  // right
-    // };
+
+    struct NodeExpr; // its a round structure, gotta get *around* it somehow asbdajsbduia
+
+    struct NodeBinExprDiv {
+        NodeExpr* lhs;  // left side expr
+        NodeExpr* rhs;  // right
+    };
+    struct NodeBinExprMult {
+        NodeExpr* lhs;  // left side expr
+        NodeExpr* rhs;  // right
+    };
     struct NodeBinExprAdd {
+        NodeExpr* lhs;  // left side expr
+        NodeExpr* rhs;  // right
+    };
+    struct NodeBinExprSub {
         NodeExpr* lhs;  // left side expr
         NodeExpr* rhs;  // right
     };
     struct NodeTermIdent {
         Token ident;
     };
+
     struct NodeBinExpr {
-        NodeBinExprAdd* add;
+        std::variant<NodeBinExprAdd* ,NodeBinExprMult* , NodeBinExprSub* , NodeBinExprDiv*  > meow;
     };
 
+
+    struct NodeTermParen {
+        NodeExpr* expr;
+    };
+    struct NodeStmtExit {
+        NodeExpr* expr;
+    };
     struct NodeTerm {
-        std::variant<NodeTermIntLit* , NodeTermIdent*> meow;
+        std::variant<NodeTermIntLit* , NodeTermIdent*, NodeTermParen*> meow;
     };
 
     struct NodeExpr {
         std::variant<NodeTerm*, NodeBinExpr*> meow;
-    };
-
-    struct NodeStmtExit {
-        NodeExpr* expr;
     };
 
     struct NodeStmtLet {
@@ -71,40 +87,83 @@ class Parser {
                     auto term = m_allocator.alloc<NodeTerm>();
                     term->meow = expr_ident;
                     return term;
-                }else {
+                }
+            else if (auto open_paren = try_consume(TokenType::open_paren)) {
+                auto expr = parse_expr();
+                if (!expr.has_value()) {
+                    std::cerr << "Expected expwession" << std::endl;
+                    exit(1);
+                }
+                try_consume(TokenType::close_paren, "Expected ')'");
+                auto term_paren = m_allocator.alloc<NodeTermParen>();
+                term_paren->expr = expr.value();
+                auto term = m_allocator.alloc<NodeTerm>();
+                term->meow = term_paren;
+                return term;
+            }
+            else {
                     return {};
                 }
-
         }
 
-        std::optional<NodeExpr*> parse_expr() {
-            if (auto term = parse_term()) {
-                if (try_consume(TokenType::plus).has_value()) { // the op is addition
-                    auto bin_expr = m_allocator.alloc<NodeBinExpr>();
-                    auto bin_expr_add = m_allocator.alloc<NodeBinExprAdd>();
-                    auto lhs_expr = m_allocator.alloc<NodeExpr>();
-                    lhs_expr->meow =  term.value();
-                    bin_expr_add->lhs = lhs_expr;
-                        if (auto rhs = parse_expr()) {
-                            bin_expr_add->rhs = rhs.value();
-                            bin_expr->add = bin_expr_add;
-                            auto expr = m_allocator.alloc<NodeExpr>();
-                            expr->meow = bin_expr;
-                            return expr;
-                        }else {
-                            std::cerr << "Expected expwession" << std::endl; // add ts later
-                            exit(1);
-                        }
-
-                }else {
-                    auto expr = m_allocator.alloc<NodeExpr>();
-                    expr->meow = term.value();
-                    return expr;
-                }
-            }else {
-                return {};
+        std::optional<NodeExpr*> parse_expr(int min_lvl = 0) {
+            std::optional<NodeTerm* > term_lhs = parse_term();
+            if (!term_lhs.has_value()) { // we HAVE a term
+                return{};
             }
+            auto expr_lhs = m_allocator.alloc<NodeExpr>();
+            expr_lhs->meow = term_lhs.value();
+            while (true) {
+                std::optional<Token> curr_tokn = peek();             // in the case where we have just a single
+                std::optional<int> lvl;
+                if (curr_tokn.has_value()) {                        // expr and not operation
+                  lvl = bin_lvl(curr_tokn->type);
+                  if (!lvl.has_value() || lvl < min_lvl) {
+                    break;
+                  }
+                } else {
+                    break;
+                }
+                Token op = consume();
+                int next_min_lvl = lvl.value() +1;
+                auto expr_rhs = parse_expr(next_min_lvl);
+                if (!expr_rhs.has_value()) {
+                    std::cerr << "Unpawsable expwession " << std::endl;
+                    exit(1);
+                }
+                auto expr = m_allocator.alloc<NodeBinExpr>();
+                auto expr_lhs2 = m_allocator.alloc<NodeExpr>();
 
+                if (op.type == TokenType::plus) {
+                    auto add = m_allocator.alloc<NodeBinExprAdd>();
+                    expr_lhs2->meow = expr_lhs->meow;
+                    add->lhs = expr_lhs2;
+                    add->rhs = expr_rhs.value();
+                    expr->meow = add;
+                }
+                else if (op.type == TokenType::sub) {
+                    auto sub = m_allocator.alloc<NodeBinExprSub>();
+                    expr_lhs2->meow = expr_lhs->meow;
+                    sub->lhs = expr_lhs2;
+                    sub->rhs = expr_rhs.value();
+                    expr->meow = sub;
+                }
+                else if (op.type == TokenType::mult) {
+                    auto mult = m_allocator.alloc<NodeBinExprMult>();
+                    expr_lhs2->meow = expr_lhs->meow;
+                    mult->lhs = expr_lhs2;
+                    mult->rhs = expr_rhs.value();
+                    expr->meow = mult;
+                } else if (op.type == TokenType::div) {
+                    auto div = m_allocator.alloc<NodeBinExprDiv>();
+                    expr_lhs2->meow = expr_lhs->meow;
+                    div->lhs = expr_lhs2;
+                    div->rhs = expr_rhs.value();
+                    expr->meow = div;
+                }
+                expr_lhs->meow = expr;
+            }
+            return expr_lhs;
         }
 
         std::optional<NodeStmt> parse_stmt() {
@@ -176,6 +235,7 @@ class Parser {
             return consume();
         }else {
             std::cerr << err_msg << std::endl;
+            exit(1);
         }
     }
     inline std::optional<Token> try_consume(TokenType type) {
