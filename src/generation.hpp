@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <sstream>
@@ -404,7 +405,7 @@ public:
         }
 
         if (m_uses_pwint) {
-            m_output << pwint_runtime;
+            m_output << pwint_runtime << cat_art_data();
         }
         if (!m_data.str().empty()) {
             m_output << "\nsection .data\n" << m_data.str();
@@ -509,10 +510,44 @@ private:
         return lbl;
     }
 
+    // the smug cat, converted from a photo (tools/photo_to_ascii.py), one line per row
+    static constexpr const char* cat_art = R"CAT(
+                                           \____/
+                                       \\\:::---:|
+                                    \\...:::::..:
+  _//                          ____. ...:----:..|
+      //__________________.:.:::     ..:::::::.:|
+                                      .....   =%|
+                                          .  :%%|
+                                             *%%|
+                                             -%%%
+  =*+=.                      .-=+****=:/      *%%|
+ -%%%%%#*+-:.               -%%%%*%%%%#=        #|
+ .*%%%%%%%%%-               +%%%%%%%%*=          |
+ / :=+**+=--                :=--===:. \
+
+                                                  |
+                                        ..       :|
+..           .---:----=++=.         ..:-+=::     :%
+-.           /-#%#*#*%@#+.             =+---:..  :%|
+..              :*%@@#-               =*--:::.   +%%
+...            .:-+#*-::..  .   ....-**-:.:.     *%%|
+  ..:.:::--=--==+*#%%#*+====+====+*##+-..         .*%|
+   ..-==+*###%%%%@%%%%%%%%%%%%%%%%#*=-::..         /-|
+::----=++**###%%#################*+=--:.             /|
+)CAT";
+    static constexpr size_t cat_mouth_row = 21; // the bubble's text line sits level with this row
+
     // asm helpers, only emitted when the program uses pwint
     //   catpp_pwint_int: rax = number  -> turns it into text, then cat_say
-    //   catpp_cat_say:   rsi = text, rdx = bytes, r9 = columns -> draws the bubble + cat
+    //   catpp_cat_say:   rsi = text, rdx = bytes, r9 = columns -> cat with the bubble beside its mouth
     static constexpr const char* pwint_runtime = R"ASM(
+%macro catpp_copy 1              ; append a block of cat art to the output buffer
+    mov rsi, %1
+    mov rcx, %1_len
+    rep movsb
+%endmacro
+
 catpp_pwint_int:
     mov rdi, catpp_numbuf + 31   ; fill digits from the back
     xor rcx, rcx                 ; length
@@ -545,8 +580,12 @@ catpp_pwint_int:
 
 ; rsi = text, rdx = length in bytes (max 2000), r9 = width in terminal columns
 catpp_cat_say:
+    mov r10, rsi
+    mov r11, rdx
     mov rdi, catpp_outbuf
-    mov byte [rdi], ' '          ;  ______
+    catpp_copy catpp_cat_above   ; cat rows above the bubble
+    catpp_copy catpp_cat_row1    ; cat row, then  ______
+    mov byte [rdi], ' '
     inc rdi
     mov rcx, r9
     add rcx, 2
@@ -554,16 +593,19 @@ catpp_cat_say:
     rep stosb
     mov byte [rdi], 10
     inc rdi
-    mov byte [rdi], '<'          ; < text >
+    catpp_copy catpp_cat_row2    ; mouth row, then  < text >
+    mov byte [rdi], '<'
     mov byte [rdi + 1], ' '
     add rdi, 2
-    mov rcx, rdx
+    mov rsi, r10
+    mov rcx, r11
     rep movsb
     mov byte [rdi], ' '
     mov byte [rdi + 1], '>'
     mov byte [rdi + 2], 10
     add rdi, 3
-    mov byte [rdi], ' '          ;  ------
+    catpp_copy catpp_cat_row3    ; cat row, then  ------
+    mov byte [rdi], ' '
     inc rdi
     mov rcx, r9
     add rcx, 2
@@ -571,9 +613,7 @@ catpp_cat_say:
     rep stosb
     mov byte [rdi], 10
     inc rdi
-    mov rsi, catpp_cat_art       ; the cat
-    mov rcx, catpp_cat_art_len
-    rep movsb
+    catpp_copy catpp_cat_below   ; rest of the cat
     mov rdx, rdi                 ; write(1, outbuf, len)
     sub rdx, catpp_outbuf
     mov rax, 1
@@ -582,26 +622,40 @@ catpp_cat_say:
     syscall
     ret
 
-section .rodata
-catpp_cat_art:                   ; the smug cat
-    db "   \", 10
-    db "    \    /\              /\", 10
-    db "        /  \____________/  \", 10
-    db "       /                    \", 10
-    db "      |  `--.__        .--.  |", 10
-    db "      |     (==-)     ( (o) )|", 10
-    db "      |                `--'  |", 10
-    db "      |          ,_,         |", 10
-    db "      |          \_/         |", 10
-    db "      |      \_______,--'    |", 10
-    db "       \                    /", 10
-    db "        `-.______________.-'", 10
-catpp_cat_art_len equ $ - catpp_cat_art
-
 section .bss
 catpp_numbuf: resb 32
 catpp_outbuf: resb 8192
 )ASM";
+
+    // splits the cat into: rows above the bubble, the 3 rows beside it (padded
+    // so the bubble lines up), rows below; emitted as raw bytes in .rodata
+    static std::string cat_art_data() {
+        std::vector<std::string> rows;
+        std::stringstream art(std::string(cat_art).substr(1)); // skip the leading newline
+        for (std::string row; std::getline(art, row);) {
+            rows.push_back(row);
+        }
+        size_t width = 0;
+        for (const auto& row : rows) width = std::max(width, row.length());
+        std::string above, below;
+        std::string beside[3];
+        for (size_t i = 0; i < rows.size(); i++) {
+            if (i + 1 < cat_mouth_row)      above += rows[i] + "\n";
+            else if (i <= cat_mouth_row + 1) beside[i + 1 - cat_mouth_row] = rows[i] + std::string(width + 1 - rows[i].length(), ' ');
+            else                            below += rows[i] + "\n";
+        }
+        auto bytes = [](const std::string& label, const std::string& str) {
+            std::stringstream out;
+            out << label << ":";
+            for (size_t i = 0; i < str.length(); i++) {
+                out << (i % 32 == 0 ? "\n    db " : ",") << static_cast<int>(static_cast<unsigned char>(str[i]));
+            }
+            out << "\n" << label << "_len equ $ - " << label << "\n";
+            return out.str();
+        };
+        return "\nsection .rodata\n" + bytes("catpp_cat_above", above) + bytes("catpp_cat_row1", beside[0])
+             + bytes("catpp_cat_row2", beside[1]) + bytes("catpp_cat_row3", beside[2]) + bytes("catpp_cat_below", below);
+    }
 
     const NodeProg m_prog;
     std::stringstream m_output;
