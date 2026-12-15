@@ -1,0 +1,3 @@
+(=^.^=) expect-error: wants 2
+purr add(a, b) { wetuwn a + b; }
+exit(add(1));

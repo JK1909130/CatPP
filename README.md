@@ -31,6 +31,11 @@ fur (meow i = 0; i < 5; i = i + 1) {   (=^.^=) for: init; condition; step (any p
     pwint(i);
 }
 
+purr add(a, b) {             (=^.^=) functions: purr name(params) { }
+    wetuwn a + b;
+}
+pwint(add(2, 3));
+
 exit(0);
 ```
 
@@ -41,11 +46,15 @@ exit(0);
 | While | `miaw (cond) { }` |
 | For | `fur (meow i = 0; i < 10; i = i + 1) { }` |
 | Print | `pwint(expr);` or `pwint("text");` (escapes: `\"` and `\\`) |
+| Function | `purr name(a, b) { wetuwn a + b; }`, called as `name(1, 2)` in an expression or as `name(1, 2);` on its own |
+| Return | `wetuwn expr;` or `wetuwn;` (gives 0) |
 | Exit | `exit(expr);` (exit code; programs exit with 0 by default) |
 | Comment | `(=^.^=)` to the end of the line |
 | Operators | `* /`, then `+ -`, then `< > <= >=`, then `== !=`, then `&&`, then `\|\|` (C precedence); unary `!` and `-` |
 
 Like C, any non-zero number counts as true, comparisons and `&& || !` give `1` or `0`, and `&&`/`||` skip the right side when the left side already decides the result. Division rounds toward zero. Variables declared inside `{ }` only exist inside that block, and an inner block may reuse an outer variable's name.
+
+Functions take and return 64-bit integers. They can be defined anywhere at the top level (before or after they're called), can call each other and themselves recursively, and only see their own parameters and local variables, not the main program's. A function that ends without `wetuwn` returns 0. `wetuwn` in the main program ends the program with that exit code, like `return` in C's `main`.
 
 Every `pwint` prints its output in a cat's speech bubble:
 

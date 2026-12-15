@@ -1,0 +1,3 @@
+(=^.^=) expect-error: Wedeclawation
+purr f(a) { meow a = 2; wetuwn a; }
+exit(f(1));

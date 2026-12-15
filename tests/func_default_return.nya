@@ -1,0 +1,11 @@
+(=^.^=) expect: 3
+(=^.^=) no wetuwn -> 0, bare wetuwn -> 0, calls as statements
+purr nothing() { }
+purr early(x) {
+    meoif (x > 0) { wetuwn; }
+    wetuwn 99;
+}
+purr side() { pwint("side effect"); }
+side();
+nothing();
+exit(nothing() + early(5) + 3);

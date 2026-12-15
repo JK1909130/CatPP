@@ -1,0 +1,4 @@
+(=^.^=) expect-error: Unmeowed identifier
+meow g = 5;
+purr f() { wetuwn g; }
+exit(f());

@@ -1,0 +1,6 @@
+(=^.^=) expect: 9
+(=^.^=) called before it's defined, and functions calling functions
+exit(twice(sq(3)) - nine_ish());
+purr sq(x) { wetuwn x * x; }
+purr twice(x) { wetuwn x + x; }
+purr nine_ish() { wetuwn sq(3); }

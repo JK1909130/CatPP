@@ -1,0 +1,10 @@
+(=^.^=) expect: 175
+purr fact(n) {
+    meoif (n <= 1) { wetuwn 1; }
+    wetuwn n * fact(n - 1);
+}
+purr fib(n) {
+    meoif (n < 2) { wetuwn n; }
+    wetuwn fib(n - 1) + fib(n - 2);
+}
+exit(fact(5) + fib(10));       (=^.^=) 120 + 55

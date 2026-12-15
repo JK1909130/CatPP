@@ -1,0 +1,3 @@
+(=^.^=) expect-error: defined twice
+purr f() { }
+purr f() { }

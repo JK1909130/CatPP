@@ -2,6 +2,7 @@
 #include <cassert>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "parser.hpp"
@@ -35,6 +36,9 @@ public:
                 gen->m_output << "    sete al\n";
                 gen->m_output << "    movzx rax, al\n";
                 gen->push("rax");
+            }
+            void operator()(const NodeTermCall* term_call) const {
+                gen->gen_call(term_call);
             }
             void operator()(const NodeTermNeg* term_neg) const {
                 gen->gen_term(term_neg->term);
@@ -179,6 +183,71 @@ public:
         end_scope();
     }
 
+    // args are pushed left to right, then call; the callee leaves its result in rax
+    void gen_call(const NodeTermCall* call) {
+        const std::string& name = call->name.value.value();
+        if (!m_funcs.contains(name)) {
+            std::cerr << "Unmeowed function: " << name << std::endl;
+            exit(1);
+        }
+        const NodeFunc* func = m_funcs.at(name);
+        if (func->params.size() != call->args.size()) {
+            std::cerr << "Function " << name << " wants " << func->params.size()
+                      << " awgument(s) but got " << call->args.size() << " nya" << std::endl;
+            exit(1);
+        }
+        for (const NodeExpr* arg : call->args) {
+            gen_expr(arg);
+        }
+        m_output << "    call catpp_fn_" << name << "\n";
+        if (!call->args.empty()) {
+            m_output << "    add rsp, " << call->args.size() * 8 << "\n"; // drop the args
+            m_stack_size -= call->args.size();
+        }
+        push("rax");
+    }
+
+    // stack frame inside a function, rbp points at the saved rbp:
+    //   [rbp + 16 + 8*k] = args, last arg closest   [rbp + 8] = return address
+    // the args get copied into normal stack vars, so the rest of the
+    // generator (rsp-relative vars, scopes) works unchanged
+    void gen_func(const NodeFunc* func) {
+        m_vars.clear();
+        m_scopes.clear();
+        m_stack_size = 0;
+        m_in_function = true;
+
+        size_t n = func->params.size();
+        m_output << "\ncatpp_fn_" << func->name.value.value() << ":\n";
+        m_output << "    push rbp\n";
+        m_output << "    mov rbp, rsp\n";
+        for (size_t i = 0; i < n; i++) {
+            const std::string& param = func->params[i].value.value();
+            for (const Var& var : m_vars) {
+                if (var.name == param) {
+                    std::cerr << "Dupwicate pawametew " << param << " in " << func->name.value.value() << std::endl;
+                    exit(1);
+                }
+            }
+            std::stringstream arg;
+            arg << "QWORD [rbp + " << 16 + (n - 1 - i) * 8 << "]";
+            push(arg.str());
+            m_vars.push_back(Var {.name = param, .stack_loc = m_stack_size - 1});
+        }
+        // body shares the params' scope, so 'meow a' with a param named a is a redeclaration (like C)
+        for (const NodeStmt& stmt : func->body->stmts) {
+            gen_stmt(stmt);
+        }
+        m_output << "    mov rax, 0\n"; // fell off the end -> returns 0
+        gen_func_epilogue();
+    }
+
+    void gen_func_epilogue() {
+        m_output << "    mov rsp, rbp\n"; // throws away every local at once
+        m_output << "    pop rbp\n";
+        m_output << "    ret\n";
+    }
+
     void gen_assign(const NodeStmtAssign* stmt_assign) {
         const Var& var = lookup_var(stmt_assign->ident.value.value());
         gen_expr(stmt_assign->expr);
@@ -261,6 +330,27 @@ public:
                 gen->m_output << end_lbl << ":\n";
                 gen->end_scope();
             }
+            void operator()(const NodeStmtCall* stmt_call) const
+            {
+                gen->gen_call(stmt_call->call);
+                gen->pop("rax"); // result not used
+            }
+            void operator()(const NodeStmtReturn* stmt_return) const
+            {
+                if (stmt_return->expr != nullptr) {
+                    gen->gen_expr(stmt_return->expr);
+                    gen->pop("rax");
+                } else {
+                    gen->m_output << "    mov rax, 0\n";
+                }
+                if (gen->m_in_function) {
+                    gen->gen_func_epilogue();
+                } else { // wetuwn in the main program ends it, like return in C's main
+                    gen->m_output << "    mov rdi, rax\n";
+                    gen->m_output << "    mov rax, 60\n";
+                    gen->m_output << "    syscall\n";
+                }
+            }
             void operator()(const NodeStmtPwint* stmt_pwint) const
             {
                 gen->m_uses_pwint = true;
@@ -283,6 +373,16 @@ public:
     }
 
     [[nodiscard]]std::string gen_prog() {
+        // know every function up front, so they can be called before they're defined
+        for (const NodeFunc* func : m_prog.funcs) {
+            const std::string& name = func->name.value.value();
+            if (m_funcs.contains(name)) {
+                std::cerr << "Function " << name << " is defined twice nya" << std::endl;
+                exit(1);
+            }
+            m_funcs.insert({name, func});
+        }
+
         m_output << "section .text\nglobal _start\n_start:\n"; //default fucking header
 
         for (const NodeStmt& stmt : m_prog.stmts) {
@@ -292,6 +392,10 @@ public:
         m_output << "    mov rax, 60\n"; //default exit(0)
         m_output << "    mov rdi, 0\n";
         m_output << "    syscall\n";
+
+        for (const NodeFunc* func : m_prog.funcs) {
+            gen_func(func);
+        }
 
         if (m_uses_pwint) {
             m_output << pwint_runtime;
@@ -468,4 +572,6 @@ catpp_outbuf: resb 8192
     size_t m_label_count = 0;
     size_t m_string_count = 0;
     bool m_uses_pwint = false;
+    bool m_in_function = false;
+    std::unordered_map<std::string, const NodeFunc*> m_funcs{};
 };

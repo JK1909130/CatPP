@@ -1,0 +1,4 @@
+(=^.^=) expect-error: top level
+purr f() {
+    purr g() { }
+}

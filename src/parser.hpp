@@ -25,6 +25,10 @@
     struct NodeTermNeg {   // -term
         NodeTerm* term;
     };
+    struct NodeTermCall {  // name(arg, arg, ...)
+        Token name;
+        std::vector<NodeExpr*> args;
+    };
 
     struct NodeBinExprDiv {
         NodeExpr* lhs;  // left side expr
@@ -62,7 +66,7 @@
     };
 
     struct NodeTerm {
-        std::variant<NodeTermIntLit* , NodeTermIdent*, NodeTermParen*, NodeTermNot*, NodeTermNeg*> meow;
+        std::variant<NodeTermIntLit* , NodeTermIdent*, NodeTermParen*, NodeTermNot*, NodeTermNeg*, NodeTermCall*> meow;
     };
 
     struct NodeExpr {
@@ -98,17 +102,31 @@
         NodeStmtAssign* step = nullptr;
         NodeScope* body;
     };
+    struct NodeStmtCall {    // name(args);  result is thrown away
+        NodeTermCall* call;
+    };
+    struct NodeStmtReturn {  // wetuwn expr;  or  wetuwn;
+        NodeExpr* expr = nullptr;
+    };
     struct NodeStmtPwint {   // pwint(expr); or pwint("stwing");
         std::variant<NodeExpr*, Token> meow;
     };
 
     struct NodeStmt {
         std::variant<NodeStmtExit* , NodeStmtLet*, NodeStmtAssign*, NodeScope*,
-                     NodeStmtIf*, NodeStmtWhile*, NodeStmtFor*, NodeStmtPwint*> meow;
+                     NodeStmtIf*, NodeStmtWhile*, NodeStmtFor*, NodeStmtPwint*,
+                     NodeStmtCall*, NodeStmtReturn*> meow;
+    };
+
+    struct NodeFunc {        // purr name(a, b) { ... }
+        Token name;
+        std::vector<Token> params;
+        NodeScope* body;
     };
 
     struct NodeProg {
-        std::vector<NodeStmt> stmts;
+        std::vector<NodeStmt> stmts;   // the main program, top to bottom
+        std::vector<NodeFunc*> funcs;  // purr functions, can be anywhere at the top level
     };
 
 
@@ -126,6 +144,12 @@ class Parser {
                 term_int_lit->int_lit = int_lit.value();
                 auto term = m_allocator.alloc<NodeTerm>();
                 term->meow = term_int_lit;
+                return term;
+            }
+            else if (peek().has_value() && peek().value().type == TokenType::ident
+                     && peek(1).has_value() && peek(1).value().type == TokenType::open_paren) {
+                auto term = m_allocator.alloc<NodeTerm>();
+                term->meow = parse_call();
                 return term;
             }
             else if (auto ident = try_consume(TokenType::ident)) {
@@ -257,6 +281,49 @@ class Parser {
             return expr_lhs;
         }
 
+        // name(arg, arg, ...)  -- assumes peek is ident and peek(1) is '('
+        NodeTermCall* parse_call() {
+            auto call = m_allocator.alloc<NodeTermCall>();
+            call->name = consume();
+            consume(); // '('
+            if (!try_consume(TokenType::close_paren)) {
+                while (true) {
+                    auto arg = parse_expr();
+                    if (!arg.has_value()) {
+                        std::cerr << "Expected awgument in call to " << call->name.value.value() << " nya" << std::endl;
+                        exit(1);
+                    }
+                    call->args.push_back(arg.value());
+                    if (try_consume(TokenType::comma)) {
+                        continue;
+                    }
+                    try_consume(TokenType::close_paren, "Expected ')' or ',' in call nya");
+                    break;
+                }
+            }
+            return call;
+        }
+
+        // purr name(a, b) { ... }
+        NodeFunc* parse_func() {
+            consume(); // purr
+            auto func = m_allocator.alloc<NodeFunc>();
+            func->name = try_consume(TokenType::ident, "Expected function name after purr nya");
+            try_consume(TokenType::open_paren, "Expected '(' after function name nya");
+            if (!try_consume(TokenType::close_paren)) {
+                while (true) {
+                    func->params.push_back(try_consume(TokenType::ident, "Expected pawametew name nya"));
+                    if (try_consume(TokenType::comma)) {
+                        continue;
+                    }
+                    try_consume(TokenType::close_paren, "Expected ')' or ',' after pawametew nya");
+                    break;
+                }
+            }
+            func->body = expect_scope("purr " + func->name.value.value() + "(...)");
+            return func;
+        }
+
         // { stmt stmt ... }
         std::optional<NodeScope*> parse_scope() {
             if (!try_consume(TokenType::open_curly).has_value()) {
@@ -340,6 +407,30 @@ class Parser {
                         }
                         try_consume(TokenType::semi,"Expected ';' nya");
                         return NodeStmt { .meow = stmt_meow};
+                    }
+                    else if (peek().value().type == TokenType::ident
+                             && peek(1).has_value() && peek(1).value().type == TokenType::open_paren) {
+                        auto stmt_call = m_allocator.alloc<NodeStmtCall>();
+                        stmt_call->call = parse_call();
+                        try_consume(TokenType::semi,"Expected ';' nya");
+                        return NodeStmt { .meow = stmt_call };
+                    }
+                    else if (try_consume(TokenType::wetuwn)) {
+                        auto stmt_return = m_allocator.alloc<NodeStmtReturn>();
+                        if (!try_consume(TokenType::semi)) {
+                            auto expr = parse_expr();
+                            if (!expr.has_value()) {
+                                std::cerr << "invalid expweshun aftew wetuwn nya" << std::endl;
+                                exit(1);
+                            }
+                            stmt_return->expr = expr.value();
+                            try_consume(TokenType::semi,"Expected ';' nya");
+                        }
+                        return NodeStmt { .meow = stmt_return };
+                    }
+                    else if (peek().value().type == TokenType::purr) {
+                        std::cerr << "purr functions can only be defined at the top level, not inside {} nya" << std::endl;
+                        exit(1);
                     }
                     else if (is_assign_start()) {
                         auto stmt_assign = parse_assign();
@@ -428,7 +519,10 @@ class Parser {
         std::optional<NodeProg> parse_prog() {
             NodeProg prog;
             while (peek().has_value()) {
-                if (auto stmt = parse_stmt()) {
+                if (peek().value().type == TokenType::purr) {
+                    prog.funcs.push_back(parse_func());
+                }
+                else if (auto stmt = parse_stmt()) {
                     prog.stmts.push_back(stmt.value());
                 } else {
                     std::cerr << "invalid statement nya" <<std::endl;

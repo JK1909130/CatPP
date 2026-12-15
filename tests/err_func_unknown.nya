@@ -1,0 +1,2 @@
+(=^.^=) expect-error: Unmeowed function
+exit(nope(1));

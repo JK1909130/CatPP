@@ -1,0 +1,8 @@
+(=^.^=) expect: 160
+(=^.^=) 200000 nested calls, then sum % 256 as exit code
+purr sum_to(n) {
+    meoif (n == 0) { wetuwn 0; }
+    wetuwn n + sum_to(n - 1);
+}
+meow s = sum_to(200000);       (=^.^=) 20000100000
+exit(s - (s / 256) * 256);

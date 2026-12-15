@@ -20,6 +20,9 @@ enum class TokenType {
     miaw,       // while
     fur,        // for
     pwint,      // print
+    purr,       // function definition
+    wetuwn,     // return
+    comma,
     eq,
     plus,
     sub,
@@ -105,6 +108,12 @@ class Tokenizer {
                 else if (buf == "pwint") {
                     tokens.push_back({.type = TokenType::pwint});
                 }
+                else if (buf == "purr") {
+                    tokens.push_back({.type = TokenType::purr});
+                }
+                else if (buf == "wetuwn") {
+                    tokens.push_back({.type = TokenType::wetuwn});
+                }
                 else {
                     tokens.push_back({.type = TokenType::ident, .value = buf});
                 }
@@ -163,6 +172,10 @@ class Tokenizer {
             else if (peek().value()=='}') {
                 consume();
                 tokens.push_back({.type = TokenType::close_curly});
+            }
+            else if (peek().value()==',') {
+                consume();
+                tokens.push_back({.type = TokenType::comma});
             }
             else if (peek().value()==';') {
                 consume();

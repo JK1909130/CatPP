@@ -1,0 +1,9 @@
+(=^.^=) expect: 12
+purr add(a, b) {
+    wetuwn a + b;
+}
+purr sub3(a, b, c) {
+    wetuwn a - b - c;          (=^.^=) argument order matters here
+}
+meow x = add(2, 3);            (=^.^=) 5
+exit(x + sub3(10, 2, 1));      (=^.^=) 5 + 7

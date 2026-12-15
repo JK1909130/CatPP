@@ -1,0 +1,19 @@
+(=^.^=) expect: 30
+(=^.^=) wetuwn from inside loops and blocks, locals, and the caller's vars stay intact
+purr find_first_multiple(start, k) {
+    meow i = start;
+    miaw (1) {
+        meow r = i - (i / k) * k;
+        meoif (r == 0) {
+            fur (meow j = 0; j < 3; j = j + 1) {
+                meow junk = j;
+                wetuwn i;
+            }
+        }
+        i = i + 1;
+    }
+}
+meow a = 1;
+meow b = find_first_multiple(22, 7) + a;   (=^.^=) 28 + 1
+meow c = a;
+exit(b + c);
