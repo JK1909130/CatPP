@@ -583,11 +583,19 @@ catpp_cat_say:
     ret
 
 section .rodata
-catpp_cat_art:
+catpp_cat_art:                   ; the smug cat
     db "   \", 10
-    db "    \   /\_/\", 10
-    db "       ( o.o )", 10
-    db "        > ^ <", 10
+    db "    \    /\              /\", 10
+    db "        /  \____________/  \", 10
+    db "       /                    \", 10
+    db "      |  `--.__        .--.  |", 10
+    db "      |     (==-)     ( (o) )|", 10
+    db "      |                `--'  |", 10
+    db "      |          ,_,         |", 10
+    db "      |          \_/         |", 10
+    db "      |      \_______,--'    |", 10
+    db "       \                    /", 10
+    db "        `-.______________.-'", 10
 catpp_cat_art_len equ $ - catpp_cat_art
 
 section .bss

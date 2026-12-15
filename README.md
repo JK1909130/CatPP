@@ -56,16 +56,24 @@ Like C, any non-zero number counts as true, comparisons and `&& || !` give `1` o
 
 Functions take and return 64-bit integers. They can be defined anywhere at the top level (before or after they're called), can call each other and themselves recursively, and only see their own parameters and local variables, not the main program's. A function that ends without `wetuwn` returns 0. `wetuwn` in the main program ends the program with that exit code, like `return` in C's `main`.
 
-Every `pwint` prints its output in a cat's speech bubble (Chinese, Japanese, Korean and emoji count as 2 columns, so the bubble still lines up):
+Every `pwint` prints its output in a smug cat's speech bubble (Chinese, Japanese, Korean and emoji count as 2 columns, so the bubble still lines up):
 
 ```
  _______
 < hello >
  -------
    \
-    \   /\_/\
-       ( o.o )
-        > ^ <
+    \    /\              /\
+        /  \____________/  \
+       /                    \
+      |  `--.__        .--.  |
+      |     (==-)     ( (o) )|
+      |                `--'  |
+      |          ,_,         |
+      |          \_/         |
+      |      \_______,--'    |
+       \                    /
+        `-.______________.-'
 ```
 
 ## Tests
