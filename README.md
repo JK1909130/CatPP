@@ -56,7 +56,7 @@ Like C, any non-zero number counts as true, comparisons and `&& || !` give `1` o
 
 Functions take and return 64-bit integers. They can be defined anywhere at the top level (before or after they're called), can call each other and themselves recursively, and only see their own parameters and local variables, not the main program's. A function that ends without `wetuwn` returns 0. `wetuwn` in the main program ends the program with that exit code, like `return` in C's `main`.
 
-Every `pwint` prints its output in a speech bubble next to a smug cat's mouth (Chinese, Japanese, Korean and emoji count as 2 columns, so the bubble still lines up). The cat was converted from a photo with `tools/photo_to_ascii.py`.
+Every `pwint` prints a smug cat with the text beside its mouth. The cat was converted from a photo with `tools/photo_to_ascii.py`.
 
 ```
                                            \____/
@@ -79,9 +79,9 @@ Every `pwint` prints its output in a speech bubble next to a smug cat's mouth (C
 -.           /-#%#*#*%@#+.             =+---:..  :%|
 ..              :*%@@#-               =*--:::.   +%%
 ...            .:-+#*-::..  .   ....-**-:.:.     *%%|
-  ..:.:::--=--==+*#%%#*+====+====+*##+-..         .*%|   _______
-   ..-==+*###%%%%@%%%%%%%%%%%%%%%%#*=-::..         /-|  < hello >
-::----=++**###%%#################*+=--:.             /|  -------
+  ..:.:::--=--==+*#%%#*+====+====+*##+-..         .*%|
+   ..-==+*###%%%%@%%%%%%%%%%%%%%%%#*=-::..         /-|   hello
+::----=++**###%%#################*+=--:.             /|
 ```
 
 ## Tests

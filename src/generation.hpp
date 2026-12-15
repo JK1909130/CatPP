@@ -1,7 +1,6 @@
 #pragma once
 #include <algorithm>
 #include <cassert>
-#include <cstdint>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -369,7 +368,6 @@ public:
                     std::string lbl = gen->add_string(str);
                     gen->m_output << "    mov rsi, " << lbl << "\n";
                     gen->m_output << "    mov rdx, " << str.length() << "\n";
-                    gen->m_output << "    mov r9, " << display_width(str) << "\n";
                     gen->m_output << "    call catpp_cat_say\n";
                 }
             }
@@ -463,34 +461,6 @@ private:
         m_scopes.pop_back();
     }
 
-    // how many terminal columns a UTF-8 string takes, so the bubble lines up
-    // even with Chinese/Japanese/Korean text or emoji (2 columns each)
-    static size_t display_width(const std::string& s) {
-        size_t width = 0;
-        for (size_t i = 0; i < s.length();) {
-            auto c = static_cast<unsigned char>(s[i]);
-            uint32_t cp;
-            size_t len;
-            if (c < 0x80)              { cp = c;        len = 1; }
-            else if ((c >> 5) == 0x6)  { cp = c & 0x1F; len = 2; }
-            else if ((c >> 4) == 0xE)  { cp = c & 0x0F; len = 3; }
-            else if ((c >> 3) == 0x1E) { cp = c & 0x07; len = 4; }
-            else                       { cp = '?';      len = 1; } // broken byte
-            for (size_t k = 1; k < len && i + k < s.length(); k++) {
-                cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
-            }
-            i += len;
-            if (cp >= 0x300 && cp <= 0x36F) continue;          // combining accents
-            bool wide = (cp >= 0x1100 && cp <= 0x115F) || (cp >= 0x2E80 && cp <= 0xA4CF)
-                     || (cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0xF900 && cp <= 0xFAFF)
-                     || (cp >= 0xFE30 && cp <= 0xFE4F) || (cp >= 0xFF00 && cp <= 0xFF60)
-                     || (cp >= 0xFFE0 && cp <= 0xFFE6) || (cp >= 0x1F300 && cp <= 0x1FAFF)
-                     || (cp >= 0x20000 && cp <= 0x3FFFD);
-            width += wide ? 2 : 1;
-        }
-        return width;
-    }
-
     std::string create_label() {
         return "label" + std::to_string(m_label_count++);
     }
@@ -536,11 +506,11 @@ private:
    ..-==+*###%%%%@%%%%%%%%%%%%%%%%#*=-::..         /-|
 ::----=++**###%%#################*+=--:.             /|
 )CAT";
-    static constexpr size_t cat_mouth_row = 21; // the bubble's text line sits level with this row
+    static constexpr size_t cat_mouth_row = 21; // pwint's text goes beside this row
 
     // asm helpers, only emitted when the program uses pwint
     //   catpp_pwint_int: rax = number  -> turns it into text, then cat_say
-    //   catpp_cat_say:   rsi = text, rdx = bytes, r9 = columns -> cat with the bubble beside its mouth
+    //   catpp_cat_say:   rsi = text, rdx = bytes -> the cat, with the text beside its mouth
     static constexpr const char* pwint_runtime = R"ASM(
 %macro catpp_copy 1              ; append a block of cat art to the output buffer
     mov rsi, %1
@@ -575,42 +545,18 @@ catpp_pwint_int:
 .done:
     lea rsi, [rdi + 1]
     mov rdx, rcx
-    mov r9, rcx                  ; digits are 1 column each
     jmp catpp_cat_say
 
-; rsi = text, rdx = length in bytes (max 2000), r9 = width in terminal columns
+; rsi = text, rdx = length in bytes (max 2000)
 catpp_cat_say:
     mov r10, rsi
     mov r11, rdx
     mov rdi, catpp_outbuf
-    catpp_copy catpp_cat_above   ; cat rows above the bubble
-    catpp_copy catpp_cat_row1    ; cat row, then  ______
-    mov byte [rdi], ' '
-    inc rdi
-    mov rcx, r9
-    add rcx, 2
-    mov al, '_'
-    rep stosb
-    mov byte [rdi], 10
-    inc rdi
-    catpp_copy catpp_cat_row2    ; mouth row, then  < text >
-    mov byte [rdi], '<'
-    mov byte [rdi + 1], ' '
-    add rdi, 2
+    catpp_copy catpp_cat_above   ; cat rows above the mouth
+    catpp_copy catpp_cat_mouth   ; mouth row, padded, then the text beside it
     mov rsi, r10
     mov rcx, r11
     rep movsb
-    mov byte [rdi], ' '
-    mov byte [rdi + 1], '>'
-    mov byte [rdi + 2], 10
-    add rdi, 3
-    catpp_copy catpp_cat_row3    ; cat row, then  ------
-    mov byte [rdi], ' '
-    inc rdi
-    mov rcx, r9
-    add rcx, 2
-    mov al, '-'
-    rep stosb
     mov byte [rdi], 10
     inc rdi
     catpp_copy catpp_cat_below   ; rest of the cat
@@ -627,8 +573,8 @@ catpp_numbuf: resb 32
 catpp_outbuf: resb 8192
 )ASM";
 
-    // splits the cat into: rows above the bubble, the 3 rows beside it (padded
-    // so the bubble lines up), rows below; emitted as raw bytes in .rodata
+    // splits the cat into: rows above the mouth, the mouth row (padded so the
+    // text starts in the same column every time), rows below; raw bytes in .rodata
     static std::string cat_art_data() {
         std::vector<std::string> rows;
         std::stringstream art(std::string(cat_art).substr(1)); // skip the leading newline
@@ -637,12 +583,11 @@ catpp_outbuf: resb 8192
         }
         size_t width = 0;
         for (const auto& row : rows) width = std::max(width, row.length());
-        std::string above, below;
-        std::string beside[3];
+        std::string above, mouth, below;
         for (size_t i = 0; i < rows.size(); i++) {
-            if (i + 1 < cat_mouth_row)      above += rows[i] + "\n";
-            else if (i <= cat_mouth_row + 1) beside[i + 1 - cat_mouth_row] = rows[i] + std::string(width + 1 - rows[i].length(), ' ');
-            else                            below += rows[i] + "\n";
+            if (i < cat_mouth_row)       above += rows[i] + "\n";
+            else if (i == cat_mouth_row) mouth = rows[i] + std::string(width + 2 - rows[i].length(), ' ');
+            else                         below += rows[i] + "\n";
         }
         auto bytes = [](const std::string& label, const std::string& str) {
             std::stringstream out;
@@ -653,8 +598,8 @@ catpp_outbuf: resb 8192
             out << "\n" << label << "_len equ $ - " << label << "\n";
             return out.str();
         };
-        return "\nsection .rodata\n" + bytes("catpp_cat_above", above) + bytes("catpp_cat_row1", beside[0])
-             + bytes("catpp_cat_row2", beside[1]) + bytes("catpp_cat_row3", beside[2]) + bytes("catpp_cat_below", below);
+        return "\nsection .rodata\n" + bytes("catpp_cat_above", above) + bytes("catpp_cat_mouth", mouth)
+             + bytes("catpp_cat_below", below);
     }
 
     const NodeProg m_prog;
