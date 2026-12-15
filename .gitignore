@@ -3,6 +3,8 @@ cmake-build-*/
 out
 out.o
 out.asm
+*.asm
+/test
 *.o
 .idea/workspace.xml
 .idea/tasks.xml

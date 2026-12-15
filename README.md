@@ -3,8 +3,11 @@
 catPiler (`catpp`) compiles the cat-themed `.nya` language to x86-64 Linux assembly (NASM), then assembles and links it.
 
 ```
-catpp <filename.nya>   # writes out.asm, out.o and the executable ./out
+catpp hello.nya   # builds ./hello (plus hello.asm and hello.o) in the current folder
+./hello
 ```
+
+The program is named after the source file and goes in the folder you run catpp from, so `catpp ../test.nya` from CLion's build folder makes `./test` there.
 
 ## The language
 

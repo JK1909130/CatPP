@@ -34,10 +34,10 @@ for test in "$TESTS_DIR"/*.nya; do
         fi
     else
         want="${header#*expect: }"
-        if ! (cd "$work" && "$CATPP" prog.nya > build.log 2>&1 && [ -x out ]); then
+        if ! (cd "$work" && "$CATPP" prog.nya > build.log 2>&1 && [ -x prog ]); then
             echo "FAIL  $name: did not compile"; cat "$work/build.log"; fail=$((fail + 1)); continue
         fi
-        (cd "$work" && ./out > stdout.txt)
+        (cd "$work" && ./prog > stdout.txt)
         got=$?
         ok=1
         [ "$got" != "$want" ] && { echo "FAIL  $name: exit code $got, expected $want"; ok=0; }
