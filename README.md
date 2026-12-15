@@ -52,11 +52,11 @@ exit(0);
 | Comment | `(=^.^=)` to the end of the line |
 | Operators | `* /`, then `+ -`, then `< > <= >=`, then `== !=`, then `&&`, then `\|\|` (C precedence); unary `!` and `-` |
 
-Like C, any non-zero number counts as true, comparisons and `&& || !` give `1` or `0`, and `&&`/`||` skip the right side when the left side already decides the result. Division rounds toward zero. Variables declared inside `{ }` only exist inside that block, and an inner block may reuse an outer variable's name.
+Like C, any non-zero number counts as true, comparisons and `&& || !` give `1` or `0`, and `&&`/`||` skip the right side when the left side already decides the result. Division rounds toward zero, and dividing by zero crashes the program like in C. Expressions are evaluated left to right, including function arguments. Numbers must fit in a signed 64-bit integer. Variables declared inside `{ }` only exist inside that block, and an inner block may reuse an outer variable's name.
 
 Functions take and return 64-bit integers. They can be defined anywhere at the top level (before or after they're called), can call each other and themselves recursively, and only see their own parameters and local variables, not the main program's. A function that ends without `wetuwn` returns 0. `wetuwn` in the main program ends the program with that exit code, like `return` in C's `main`.
 
-Every `pwint` prints its output in a cat's speech bubble:
+Every `pwint` prints its output in a cat's speech bubble (Chinese, Japanese, Korean and emoji count as 2 columns, so the bubble still lines up):
 
 ```
  _______

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <iostream>
 #include <optional>
@@ -81,10 +82,13 @@ class Tokenizer {
     inline std::vector<Token> tokenize() {
         std::vector<Token> tokens;
         std::string buf;
+        if (starts_with("\xEF\xBB\xBF")) { // UTF-8 BOM some Windows editors add
+            m_index = 3;
+        }
         while (peek().has_value()) {
-            if (std::isalpha(peek().value()) || peek().value() == '_') {
+            if (is_alpha(peek().value()) || peek().value() == '_') {
                 buf.push_back(consume());
-                while (peek().has_value() && (std::isalnum(peek().value()) || peek().value() == '_')) {
+                while (peek().has_value() && (is_alpha(peek().value()) || is_digit(peek().value()) || peek().value() == '_')) {
                     buf.push_back(consume());
                 }
                 if (buf == "exit") { //exit keywork detected
@@ -119,10 +123,16 @@ class Tokenizer {
                 }
                 buf.clear();
             }
-            else if (std::isdigit(peek().value())) {
+            else if (is_digit(peek().value())) {
                 buf.push_back(consume());
-                while (peek().has_value() && std::isdigit(peek().value())) {
+                while (peek().has_value() && is_digit(peek().value())) {
                     buf.push_back(consume());
+                }
+                // must fit in a signed 64-bit int (nasm would silently chop it)
+                std::string digits = buf.substr(std::min(buf.find_first_not_of('0'), buf.length() - 1));
+                if (digits.length() > 19 || (digits.length() == 19 && digits > "9223372036854775807")) {
+                    std::cerr << "Number " << buf << " is too big (max 9223372036854775807) nya" << std::endl;
+                    exit(1);
                 }
                 tokens.push_back({.type = TokenType::int_lit, .value = buf});
                 buf.clear();
@@ -236,7 +246,7 @@ class Tokenizer {
                 consume();
                 tokens.push_back({.type = TokenType::div});
             }
-            else if (std::isspace(peek().value())) {
+            else if (std::isspace(static_cast<unsigned char>(peek().value()))) {
                 consume();
             }else {
                     std::cerr<<"Unknown chawactew: '" << peek().value() << "'" <<std::endl;
@@ -255,6 +265,10 @@ class Tokenizer {
                 return m_src[m_index + offset];
             }
         }
+
+        // ASCII only, and safe for bytes >= 128 (std::isalpha(char) isn't)
+        static bool is_alpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+        static bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
         [[nodiscard]]bool starts_with(const std::string& s) const {
             return m_src.compare(m_index, s.length(), s) == 0;

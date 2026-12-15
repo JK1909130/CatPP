@@ -202,6 +202,7 @@ class Parser {
         }
 
         std::optional<NodeExpr*> parse_expr(int min_lvl = 0) {
+            DepthGuard guard(m_depth); // way-too-deep nesting would overflow the compiler's own stack
             std::optional<NodeTerm* > term_lhs = parse_term();
             if (!term_lhs.has_value()) { // we HAVE a term
                 return{};
@@ -329,6 +330,7 @@ class Parser {
             if (!try_consume(TokenType::open_curly).has_value()) {
                 return {};
             }
+            DepthGuard guard(m_depth);
             auto scope = m_allocator.alloc<NodeScope>();
             while (auto stmt = parse_stmt()) {
                 scope->stmts.push_back(stmt.value());
@@ -466,12 +468,16 @@ class Parser {
                         auto stmt_for = m_allocator.alloc<NodeStmtFor>();
                         // init: meow i = 0;  or  i = 0;  or just ;
                         if (!try_consume(TokenType::semi)) {
-                            if (peek().value().type != TokenType::meow && !is_assign_start()) {
+                            std::optional<NodeStmt> init_stmt;
+                            if (peek().has_value() && (peek().value().type == TokenType::meow || is_assign_start())) {
+                                init_stmt = parse_stmt(); // eats the ';' too
+                            }
+                            if (!init_stmt.has_value()) {
                                 std::cerr << "fur's fiwst pawt must be like 'meow i = 0' nya" << std::endl;
                                 exit(1);
                             }
                             auto init = m_allocator.alloc<NodeStmt>();
-                            *init = parse_stmt().value(); // eats the ';' too
+                            *init = init_stmt.value();
                             stmt_for->init = init;
                         }
                         // cond (empty = loop forever)
@@ -533,6 +539,17 @@ class Parser {
         }
 
     private:
+    struct DepthGuard {
+        size_t& depth;
+        explicit DepthGuard(size_t& d) : depth(d) {
+            if (++depth > 1000) {
+                std::cerr << "Code is nested too deep (ovew 1000 levels) nya" << std::endl;
+                exit(1);
+            }
+        }
+        ~DepthGuard() { depth--; }
+    };
+
     [[nodiscard]]std::optional<Token> peek(size_t offset = 0) const {
         if (m_index + offset >= m_tokens.size())
             return {};
@@ -567,5 +584,6 @@ class Parser {
     }
         const std::vector<Token>& m_tokens;
         size_t m_index = 0;
+        size_t m_depth = 0;
         ArenaAllocator m_allocator;
 };

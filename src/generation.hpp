@@ -1,5 +1,6 @@
 #pragma once
 #include <cassert>
+#include <cstdint>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -55,43 +56,43 @@ public:
         struct BinExprVisitor {
           Generator* gen;
             void operator()(const NodeBinExprAdd* add) const {
+                gen->gen_expr(add->lhs);  // left side first, like Java/Python
                 gen->gen_expr(add->rhs);
-                gen->gen_expr(add->lhs);
-                gen->pop("rax");
-                gen->pop("rbx");
+                gen->pop("rbx");          // rhs
+                gen->pop("rax");          // lhs
                 gen->m_output << "    add rax, rbx\n";
                 gen->push("rax");
             }
             void operator()(const NodeBinExprSub* sub) const {
+                gen->gen_expr(sub->lhs);  // left side first, like Java/Python
                 gen->gen_expr(sub->rhs);
-                gen->gen_expr(sub->lhs);
-                gen->pop("rax");
-                gen->pop("rbx");
+                gen->pop("rbx");          // rhs
+                gen->pop("rax");          // lhs
                 gen->m_output << "    sub rax, rbx\n";
                 gen->push("rax");
             }
             void operator()(const NodeBinExprMult* mult) const {
+                gen->gen_expr(mult->lhs);  // left side first, like Java/Python
                 gen->gen_expr(mult->rhs);
-                gen->gen_expr(mult->lhs);
-                gen->pop("rax");
-                gen->pop("rbx");
+                gen->pop("rbx");          // rhs
+                gen->pop("rax");          // lhs
                 gen->m_output << "    imul rax, rbx\n"; // signed, and leaves rdx alone
                 gen->push("rax");
             }
             void operator()(const NodeBinExprDiv* div) const {
+                gen->gen_expr(div->lhs);  // left side first, like Java/Python
                 gen->gen_expr(div->rhs);
-                gen->gen_expr(div->lhs);
-                gen->pop("rax");
-                gen->pop("rbx");
+                gen->pop("rbx");          // rhs
+                gen->pop("rax");          // lhs
                 gen->m_output << "    cqo\n";       // sign-extend rax into rdx:rax, div uses both
                 gen->m_output << "    idiv rbx\n";
                 gen->push("rax");
             }
             void operator()(const NodeBinExprCmp* cmp) const { // result is 1 or 0
+                gen->gen_expr(cmp->lhs);  // left side first, like Java/Python
                 gen->gen_expr(cmp->rhs);
-                gen->gen_expr(cmp->lhs);
-                gen->pop("rax");
-                gen->pop("rbx");
+                gen->pop("rbx");          // rhs
+                gen->pop("rax");          // lhs
                 gen->m_output << "    cmp rax, rbx\n";
                 gen->m_output << "    " << set_instr(cmp->op) << " al\n";
                 gen->m_output << "    movzx rax, al\n";
@@ -360,9 +361,14 @@ public:
                     gen->m_output << "    call catpp_pwint_int\n";
                 } else {
                     const std::string& str = std::get<Token>(stmt_pwint->meow).value.value();
+                    if (str.length() > 2000) {
+                        std::cerr << "Stwing too long for one cat (max 2000 bytes) nya" << std::endl;
+                        exit(1);
+                    }
                     std::string lbl = gen->add_string(str);
                     gen->m_output << "    mov rsi, " << lbl << "\n";
                     gen->m_output << "    mov rdx, " << str.length() << "\n";
+                    gen->m_output << "    mov r9, " << display_width(str) << "\n";
                     gen->m_output << "    call catpp_cat_say\n";
                 }
             }
@@ -456,6 +462,34 @@ private:
         m_scopes.pop_back();
     }
 
+    // how many terminal columns a UTF-8 string takes, so the bubble lines up
+    // even with Chinese/Japanese/Korean text or emoji (2 columns each)
+    static size_t display_width(const std::string& s) {
+        size_t width = 0;
+        for (size_t i = 0; i < s.length();) {
+            auto c = static_cast<unsigned char>(s[i]);
+            uint32_t cp;
+            size_t len;
+            if (c < 0x80)              { cp = c;        len = 1; }
+            else if ((c >> 5) == 0x6)  { cp = c & 0x1F; len = 2; }
+            else if ((c >> 4) == 0xE)  { cp = c & 0x0F; len = 3; }
+            else if ((c >> 3) == 0x1E) { cp = c & 0x07; len = 4; }
+            else                       { cp = '?';      len = 1; } // broken byte
+            for (size_t k = 1; k < len && i + k < s.length(); k++) {
+                cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+            }
+            i += len;
+            if (cp >= 0x300 && cp <= 0x36F) continue;          // combining accents
+            bool wide = (cp >= 0x1100 && cp <= 0x115F) || (cp >= 0x2E80 && cp <= 0xA4CF)
+                     || (cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0xF900 && cp <= 0xFAFF)
+                     || (cp >= 0xFE30 && cp <= 0xFE4F) || (cp >= 0xFF00 && cp <= 0xFF60)
+                     || (cp >= 0xFFE0 && cp <= 0xFFE6) || (cp >= 0x1F300 && cp <= 0x1FAFF)
+                     || (cp >= 0x20000 && cp <= 0x3FFFD);
+            width += wide ? 2 : 1;
+        }
+        return width;
+    }
+
     std::string create_label() {
         return "label" + std::to_string(m_label_count++);
     }
@@ -477,7 +511,7 @@ private:
 
     // asm helpers, only emitted when the program uses pwint
     //   catpp_pwint_int: rax = number  -> turns it into text, then cat_say
-    //   catpp_cat_say:   rsi = text, rdx = length -> draws the bubble + cat
+    //   catpp_cat_say:   rsi = text, rdx = bytes, r9 = columns -> draws the bubble + cat
     static constexpr const char* pwint_runtime = R"ASM(
 catpp_pwint_int:
     mov rdi, catpp_numbuf + 31   ; fill digits from the back
@@ -506,17 +540,15 @@ catpp_pwint_int:
 .done:
     lea rsi, [rdi + 1]
     mov rdx, rcx
+    mov r9, rcx                  ; digits are 1 column each
     jmp catpp_cat_say
 
+; rsi = text, rdx = length in bytes (max 2000), r9 = width in terminal columns
 catpp_cat_say:
-    cmp rdx, 2000                ; keep it inside the buffer
-    jbe .fits
-    mov rdx, 2000
-.fits:
     mov rdi, catpp_outbuf
     mov byte [rdi], ' '          ;  ______
     inc rdi
-    mov rcx, rdx
+    mov rcx, r9
     add rcx, 2
     mov al, '_'
     rep stosb
@@ -533,7 +565,7 @@ catpp_cat_say:
     add rdi, 3
     mov byte [rdi], ' '          ;  ------
     inc rdi
-    mov rcx, rdx
+    mov rcx, r9
     add rcx, 2
     mov al, '-'
     rep stosb

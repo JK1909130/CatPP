@@ -1,0 +1,7 @@
+(=^.^=) expect: 0
+(=^.^=) left side before right side, arguments left to right (like Java/Python)
+purr say(n) { pwint(n); wetuwn n; }
+purr three(a, b, c) { wetuwn 0; }
+meow x = say(1) - say(2);
+three(say(3), say(4), say(5));
+meoif (say(6) < say(7)) { }

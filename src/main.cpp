@@ -23,10 +23,19 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    // remove the old program first, so a failed compile can't leave a stale ./out behind
+    std::filesystem::remove("out");
+    std::filesystem::remove("out.o");
+    std::filesystem::remove("out.asm");
+
     std::string contents;
     {
         std::stringstream ss;
         std::fstream input(argv[1], std::ios::in);
+        if (!input.is_open()) {
+            std::cerr << "Can't open " << argv[1] << " nya" << std::endl;
+            return 1;
+        }
         ss << input.rdbuf();
         contents = ss.str();
     }
@@ -47,8 +56,14 @@ int main(int argc, char* argv[])
         file << generator.gen_prog();
     }
 
-    system("nasm -felf64 out.asm");
-    system("ld -o out out.o");
+    if (system("nasm -felf64 out.asm") != 0) {
+        std::cerr << "nasm failed, see out.asm nya" << std::endl;
+        return 1;
+    }
+    if (system("ld -o out out.o") != 0) {
+        std::cerr << "ld failed nya" << std::endl;
+        return 1;
+    }
 
     return 0;
 }

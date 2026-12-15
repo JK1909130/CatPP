@@ -1,0 +1,4 @@
+﻿(=^.^=) expect: 5
+meow x = 2;
+(=^.^=) comment
+exit(x + 3);

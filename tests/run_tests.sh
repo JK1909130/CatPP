@@ -22,7 +22,7 @@ for test in "$TESTS_DIR"/*.nya; do
     name="$(basename "$test" .nya)"
     work="$(mktemp -d)"
     cp "$test" "$work/prog.nya"
-    header="$(head -n 1 "$test")"
+    header="$(head -n 1 "$test" | tr -d '\r')"   # tolerate Windows line endings
 
     if [[ "$header" == *"expect-error:"* ]]; then
         want="${header#*expect-error: }"

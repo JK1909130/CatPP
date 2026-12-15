@@ -1,0 +1,4 @@
+(=^.^=) expect: 0
+(=^.^=) wide characters take 2 columns, so the bubble still lines up
+pwint("貓咪說哈囉");
+pwint("café 🐱");
